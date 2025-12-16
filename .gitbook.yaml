@@ -1,0 +1,6 @@
+root: ./
+
+redirects:
+  introduction: README.md
+  api: api-reference/README.md
+  getting-started: getting-started/quickstart.md

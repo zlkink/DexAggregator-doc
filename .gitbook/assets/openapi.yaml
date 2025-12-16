@@ -1,0 +1,422 @@
+openapi: 3.0.3
+info:
+  title: DexAggregator API
+  description: |
+    DexAggregator provides optimal token swap routing by integrating KyberSwap's aggregator
+    with custom DexAggregator smart contracts. Get the best swap rates across 100+ DEXes
+    with ready-to-use encoded transaction data.
+
+    ## Features
+    - Automatic optimal route finding
+    - Support for Simple, Batch, Multi-Hop, and Parallel Multi-Hop swaps
+    - Slippage protection with minAmountOut calculation
+    - Gas estimation
+    - Multi-chain support (BSC, Ethereum)
+
+    ## Base URL
+    - Development: `http://localhost:8081`
+    - Production: `https://api.yourdomain.com`
+  version: 1.0.0
+  contact:
+    name: DexAggregator Support
+    url: https://github.com/YourOrg/DexAggregator-go-server
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: http://localhost:8081
+    description: Local development server
+  - url: https://api.yourdomain.com
+    description: Production server
+
+tags:
+  - name: Routes
+    description: Swap route building and optimization
+  - name: Information
+    description: Chain and contract information
+  - name: Health
+    description: Service health monitoring
+
+paths:
+  /api/v1/route/build:
+    post:
+      tags:
+        - Routes
+      summary: Build optimal swap route automatically
+      description: |
+        Fetches the optimal swap route from KyberSwap aggregator, filters to supported
+        DEX adapters, and returns ready-to-execute ABI-encoded transaction data.
+
+        The API automatically detects the best swap type (simple, batch, multihop, or
+        parallel_multihop) based on liquidity and routing efficiency.
+      operationId: buildRoute
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BuildRouteRequest'
+            examples:
+              bsc_wbnb_to_usdt:
+                summary: Swap WBNB to USDT on BSC
+                value:
+                  chain: bsc
+                  tokenIn: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c"
+                  tokenOut: "0x55d398326f99059fF775485246999027B3197955"
+                  amountIn: "1000000000000000000"
+                  sender: "0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb"
+                  recipient: "0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb"
+                  slippageTolerance: 50
+      responses:
+        '200':
+          description: Successful route building
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuildRouteResponse'
+        '400':
+          description: Invalid request parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/route/custom:
+    post:
+      tags:
+        - Routes
+      summary: Build custom swap route manually
+      description: |
+        Allows manual specification of swap routes with custom adapters, percentages,
+        and token paths. Useful for advanced users who want to define exact routing logic.
+      operationId: buildCustomRoute
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CustomRouteRequest'
+      responses:
+        '200':
+          description: Successful custom route building
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuildRouteResponse'
+        '400':
+          description: Invalid request parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/chains:
+    get:
+      tags:
+        - Information
+      summary: Get supported blockchain networks
+      description: Returns a list of all supported blockchain networks
+      operationId: getChains
+      responses:
+        '200':
+          description: List of supported chains
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  chains:
+                    type: array
+                    items:
+                      type: string
+                    example: ["bsc", "ethereum"]
+
+  /api/v1/contracts:
+    get:
+      tags:
+        - Information
+      summary: Get contract addresses for a chain
+      description: |
+        Returns all relevant smart contract addresses for the specified blockchain,
+        including the Aggregator, Executor, and all DEX adapter contracts.
+      operationId: getContracts
+      parameters:
+        - name: chain
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [bsc, ethereum]
+          description: Chain identifier
+          example: bsc
+      responses:
+        '200':
+          description: Contract addresses for the chain
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContractsResponse'
+
+  /health:
+    get:
+      tags:
+        - Health
+      summary: Health check endpoint
+      description: Returns service health status and current timestamp
+      operationId: healthCheck
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: healthy
+                  time:
+                    type: object
+                    properties:
+                      unix:
+                        type: integer
+                        example: 1703001234
+
+components:
+  schemas:
+    BuildRouteRequest:
+      type: object
+      required:
+        - chain
+        - tokenIn
+        - tokenOut
+        - amountIn
+        - sender
+        - recipient
+      properties:
+        chain:
+          type: string
+          enum: [bsc, ethereum]
+          description: Blockchain network identifier
+          example: bsc
+        tokenIn:
+          type: string
+          pattern: '^0x[a-fA-F0-9]{40}$'
+          description: Input token contract address
+          example: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c"
+        tokenOut:
+          type: string
+          pattern: '^0x[a-fA-F0-9]{40}$'
+          description: Output token contract address
+          example: "0x55d398326f99059fF775485246999027B3197955"
+        amountIn:
+          type: string
+          description: Input amount in wei (smallest unit)
+          example: "1000000000000000000"
+        sender:
+          type: string
+          pattern: '^0x[a-fA-F0-9]{40}$'
+          description: Sender wallet address
+          example: "0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb"
+        recipient:
+          type: string
+          pattern: '^0x[a-fA-F0-9]{40}$'
+          description: Recipient wallet address
+          example: "0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb"
+        slippageTolerance:
+          type: integer
+          minimum: 1
+          maximum: 10000
+          default: 50
+          description: Maximum acceptable slippage in basis points (50 = 0.5%)
+          example: 50
+        deadline:
+          type: integer
+          description: Unix timestamp deadline for transaction validity
+          example: 1735689600
+        includedSources:
+          type: array
+          items:
+            type: string
+            enum: [uniswap, uniswapv3, pancake, pancake-v3]
+          description: DEX sources to include in routing
+          example: ["uniswap", "pancake"]
+        gasPrice:
+          type: string
+          description: Custom gas price in wei
+          example: "5000000000"
+
+    CustomRouteRequest:
+      type: object
+      required:
+        - chain
+        - swapType
+        - tokenIn
+        - tokenOut
+        - amountIn
+        - sender
+        - recipient
+        - routes
+      properties:
+        chain:
+          type: string
+          enum: [bsc, ethereum]
+        swapType:
+          type: string
+          enum: [simple, batch, multihop]
+        tokenIn:
+          type: string
+        tokenOut:
+          type: string
+        amountIn:
+          type: string
+        sender:
+          type: string
+        recipient:
+          type: string
+        routes:
+          type: array
+          items:
+            $ref: '#/components/schemas/CustomRoute'
+
+    CustomRoute:
+      type: object
+      properties:
+        adapter:
+          type: string
+          example: UniswapV2
+        percentage:
+          type: integer
+          minimum: 1
+          maximum: 100
+        path:
+          type: object
+          properties:
+            tokens:
+              type: array
+              items:
+                type: string
+            fees:
+              type: array
+              items:
+                type: integer
+
+    BuildRouteResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          example: 0
+        message:
+          type: string
+          example: success
+        data:
+          $ref: '#/components/schemas/RouteData'
+
+    RouteData:
+      type: object
+      properties:
+        tokenIn:
+          type: string
+        tokenOut:
+          type: string
+        amountIn:
+          type: string
+        amountOut:
+          type: string
+          description: Expected output amount in wei
+        minAmountOut:
+          type: string
+          description: Minimum output amount after slippage protection
+        gas:
+          type: string
+          description: Estimated gas units
+        gasPrice:
+          type: string
+        gasUsd:
+          type: number
+        amountInUsd:
+          type: number
+        amountOutUsd:
+          type: number
+        aggregatorAddress:
+          type: string
+        executorAddress:
+          type: string
+        executorData:
+          type: string
+          description: ABI-encoded calldata ready for contract execution
+        value:
+          type: string
+          description: Native token value to send with transaction
+        swapType:
+          type: string
+          enum: [simple, batch, multihop, parallel_multihop]
+        routeInfo:
+          $ref: '#/components/schemas/RouteInfo'
+
+    RouteInfo:
+      type: object
+      properties:
+        routes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Route'
+
+    Route:
+      type: object
+      properties:
+        adapter:
+          type: string
+        adapterAddress:
+          type: string
+        percentage:
+          type: integer
+        path:
+          type: object
+          properties:
+            tokens:
+              type: array
+              items:
+                type: string
+            fees:
+              type: array
+              items:
+                type: integer
+
+    ContractsResponse:
+      type: object
+      properties:
+        chain:
+          type: string
+        contracts:
+          type: object
+          properties:
+            Aggregator:
+              type: string
+            Executor:
+              type: string
+            Adapters:
+              type: object
+              additionalProperties:
+                type: string
+
+    ErrorResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          example: 1000
+        message:
+          type: string
+          example: Error description
+        data:
+          type: object
+          nullable: true
